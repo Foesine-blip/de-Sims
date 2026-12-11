@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini De Sims</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body { margin: 0; background: #102a43; color: #fff; font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+    h1 { margin: 8px 0; color: #38b000; text-shadow: 0 0 10px rgba(56,176,0,0.4); }
+    #game-wrap { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; max-width: 98vw; }
+    canvas { background: #e9d8a6; border: 4px solid #38b000; border-radius: 12px; cursor: pointer; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+    #panel { width: 290px; background: #1b3b5a; border: 3px solid #38b000; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .money { font-size: 22px; font-weight: bold; color: #70e000; text-align: center; background: #0f2537; padding: 8px; border-radius: 8px; }
+    .need { font-size: 13px; }
+    .bar-bg { width: 100%; height: 12px; background: #0f2537; border-radius: 6px; overflow: hidden; margin-top: 3px; }
+    .bar { height: 100%; background: #38b000; transition: width 0.2s, background 0.2s; }
+    button { background: #38b000; color: #fff; border: none; padding: 9px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px; }
+    button:hover { background: #2d9100; }
+    button:disabled { background: #486581; cursor: not-allowed; }
+    #status { font-size: 13px; color: #bce3ff; text-align: center; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <h1>💎 Mini De Sims</h1>
+  <div id="game-wrap">
+    <canvas id="c" width="560" height="420"></canvas>
+    <div id="panel">
+      <div class="money" id="money-txt">§ 500</div>
+      <div id="status">Klik op een meubel in huis!</div>
+      <div class="need">⚡ Energie <div class="bar-bg"><div id="b-energy" class="bar"></div></div></div>
+      <div class="need">🍔 Honger <div class="bar-bg"><div id="b-hunger" class="bar"></div></div></div>
+      <div class="need">🎮 Plezier <div class="bar-bg"><div id="b-fun" class="bar"></div></div></div>
+      <div class="need">🚿 Hygiëne <div class="bar-bg"><div id="b-hygiene" class="bar"></div></div></div>
+      <hr style="border-color:#2c5275;width:100%;margin:2px 0;">
+      <button id="btn-tv">📺 Koop TV (§ 300)</button>
+      <button id="btn-plant">🪴 Koop Luxe Plant (§ 150)</button>
+      <button id="btn-pc">💻 Koop Game-PC (§ 600)</button>
+    </div>
+  </div>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d');
+const statusTxt = document.getElementById('status'), moneyTxt = document.getElementById('money-txt');
+
+let simoleons = 500;
+let needs = { energy: 85, hunger: 80, fun: 75, hygiene: 90 };
+let sim = { x: 260, y: 210, tx: 260, ty: 210, action: null, timer: 0 };
+
+const items = [
+  { id: 'bed', name: 'Bed (Slapen)', x: 30, y: 30, w: 110, h: 150, color: '#4361ee', need: 'energy', owned: true },
+  { id: 'fridge', name: 'Koelkast (Eten)', x: 430, y: 30, w: 95, h: 75, color: '#f8f9fa', need: 'hunger', owned: true },
+  { id: 'shower', name: 'Douche (Wassen)', x: 30, y: 280, w: 95, h: 105, color: '#4cc9f0', need: 'hygiene', owned: true },
+  { id: 'desk', name: 'Werkbureau (+§120)', x: 410, y: 280, w: 115, h: 95, color: '#bc6c25', need: 'work', owned: true },
+  { id: 'tv', name: 'Breedbeeld TV', x: 210, y: 25, w: 130, h: 45, color: '#212529', need: 'fun', owned: false },
+  { id: 'plant', name: 'Luxe Plant', x: 165, y: 35, w: 35, h: 35, color: '#2b9348', need: 'fun', owned: false },
+  { id: 'pc', name: 'Game-PC', x: 220, y: 310, w: 110, h: 70, color: '#7209b7', need: 'fun', owned: false }
+];
+
+function motherlode() { simoleons += 50000; updateUI(); statusTxt.textContent = 'Cheat actief: +§ 50.000!'; }
+function maxNeeds() { needs = { energy: 100, hunger: 100, fun: 100, hygiene: 100 }; updateUI(); }
+
+function buy(id, cost, btn) {
+  if (simoleons >= cost) {
+    simoleons -= cost;
+    items.find(i => i.id === id).owned = true;
+    btn.disabled = true; btn.textContent = '✓ Gekocht';
+    statusTxt.textContent = 'Nieuw meubel geplaatst!';
+    updateUI();
+  } else statusTxt.textContent = 'Niet genoeg Simoleons!';
+}
+document.getElementById('btn-tv').onclick = e => buy('tv', 300, e.target);
+document.getElementById('btn-plant').onclick = e => buy('plant', 150, e.target);
+document.getElementById('btn-pc').onclick = e => buy('pc', 600, e.target);
+
+c.onclick = e => {
+  const r = c.getBoundingClientRect();
+  const mx = (e.clientX - r.left) * (560 / r.width);
+  const my = (e.clientY - r.top) * (420 / r.height);
+  const clicked = items.find(i => i.owned && mx >= i.x && mx <= i.x + i.w && my >= i.y && my <= i.y + i.h);
+  if (clicked) {
+    sim.tx = clicked.x + clicked.w / 2;
+    sim.ty = clicked.y + clicked.h / 2;
+    sim.action = clicked;
+    statusTxt.textContent = `Loopt naar: ${clicked.name}`;
+  } else {
+    sim.tx = mx; sim.ty = my; sim.action = null;
+    statusTxt.textContent = 'Loopt door de kamer...';
+  }
+};
+
+function updateUI() {
+  moneyTxt.textContent = `§ ${simoleons}`;
+  for (let k in needs) {
+    const el = document.getElementById('b-' + k);
+    el.style.width = Math.max(0, Math.min(100, needs[k])) + '%';
+    el.style.background = needs[k] < 25 ? '#e63946' : (needs[k] < 50 ? '#ffb703' : '#38b000');
+  }
+}
+
+setInterval(() => {
+  for (let k in needs) needs[k] = Math.max(0, needs[k] - 0.6);
+  if (sim.action && Math.hypot(sim.tx - sim.x, sim.ty - sim.y) < 12) {
+    const a = sim.action;
+    if (a.need === 'work') {
+      if (needs.energy > 15 && needs.fun > 10) {
+        simoleons += 20; needs.energy -= 2; needs.fun -= 1.5;
+        statusTxt.textContent = 'Aan het werk (+§20)...';
+      } else { statusTxt.textContent = 'Te moe of chagrijnig om te werken!'; sim.action = null; }
+    } else {
+      needs[a.need] = Math.min(100, needs[a.need] + 6);
+      statusTxt.textContent = `Bezig met: ${a.name}`;
+      if (needs[a.need] >= 100) { sim.action = null; statusTxt.textContent = 'Behoefte helemaal vol!'; }
+    }
+  }
+  updateUI();
+}, 400);
+
+function loop() {
+  sim.x += (sim.tx - sim.x) * 0.08;
+  sim.y += (sim.ty - sim.y) * 0.08;
+
+  ctx.clearRect(0, 0, 560, 420);
+  // Vloer tegels
+  ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+  for (let x = 0; x < 560; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 420); ctx.stroke(); }
+  for (let y = 0; y < 420; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(560, y); ctx.stroke(); }
+
+  // Meubels tekenen
+  items.forEach(i => {
+    if (!i.owned) return;
+    ctx.fillStyle = i.color;
+    ctx.fillRect(i.x, i.y, i.w, i.h);
+    ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.strokeRect(i.x, i.y, i.w, i.h);
+    ctx.fillStyle = i.id === 'fridge' ? '#111' : '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(i.name.split(' ')[0], i.x + 8, i.y + i.h / 2 + 4);
+  });
+
+  // Sim tekenen + groene diamant (Plumbob) erboven
+  ctx.fillStyle = '#ffbe0b';
+  ctx.beginPath(); ctx.arc(sim.x, sim.y, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#000'; ctx.stroke();
+  ctx.fillStyle = '#38b000';
+  ctx.beginPath();
+  ctx.moveTo(sim.x, sim.y - 38); ctx.lineTo(sim.x + 8, sim.y - 26);
+  ctx.lineTo(sim.x, sim.y - 14); ctx.lineTo(sim.x - 8, sim.y - 26);
+  ctx.closePath(); ctx.fill();
+
+  requestAnimationFrame(loop);
+}
+updateUI();
+loop();
+</script>
+</body>
+</html>
